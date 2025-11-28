@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Singular & Plural Noun Quiz</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Configure Tailwind to use Inter font -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7fafc;
+        }
+        /* Custom styles for the result modal */
+        .modal {
+            transition: opacity 0.3s ease-in-out;
+        }
+        .correct-answer {
+            color: #10b981; /* Green-500 */
+        }
+        .incorrect-answer {
+            color: #ef4444; /* Red-500 */
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <!-- Main Quiz Container -->
+    <div id="quiz-container" class="bg-white p-6 md:p-10 shadow-2xl rounded-xl w-full max-w-3xl">
+        <h1 class="text-3xl font-bold text-gray-800 mb-2 text-center">Singular & Plural Noun Challenge</h1>
+        <p class="text-center text-gray-500 mb-6">Convert the singular noun to its correct plural form. You have 25 questions.</p>
+
+        <!-- Timer Display -->
+        <div class="flex justify-between items-center mb-6 py-2 border-b border-gray-200">
+            <span class="text-lg font-semibold text-gray-700">Time Elapsed:</span>
+            <span id="timer" class="text-2xl font-extrabold text-blue-600">00:00</span>
+        </div>
+
+        <form id="quiz-form" onsubmit="submitQuiz(event)">
+            <!-- Questions List -->
+            <div id="questions-container" class="space-y-4 max-h-[60vh] overflow-y-auto pr-2">
+                <!-- Questions will be generated here by JavaScript -->
+            </div>
+
+            <div class="mt-8 pt-4 border-t border-gray-200 flex justify-center">
+                <button type="submit" id="submit-button" class="px-6 py-3 bg-green-600 text-white font-semibold rounded-lg shadow-md hover:bg-green-700 transition duration-300 transform hover:scale-105 w-full md:w-auto">
+                    Submit Quiz & Get Mark (Attempt 1)
+                </button>
+                <button type="button" id="retry-button" onclick="resetQuiz()" class="hidden ml-4 px-6 py-3 bg-blue-600 text-white font-semibold rounded-lg shadow-md hover:bg-blue-700 transition duration-300 transform hover:scale-105 w-full md:w-auto">
+                    Start Second Attempt
+                </button>
+            </div>
+        </form>
+        
+        <p id="attempt-message" class="text-center text-sm font-medium text-gray-500 mt-4">You have unlimited attempts remaining.</p>
+
+    </div>
+
+    <!-- Results Modal (Hidden by default) -->
+    <div id="results-modal" class="modal fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center opacity-0 pointer-events-none p-4 z-50">
+        <div class="bg-white p-8 rounded-xl shadow-2xl w-full max-w-md transform transition-all duration-300 scale-95">
+            <h2 id="modal-title" class="text-4xl font-extrabold text-blue-700 mb-4 text-center">Quiz Finished!</h2>
+            
+            <p id="current-attempt-header" class="text-center text-xl font-semibold text-gray-700 mb-3"></p>
+            <div class="space-y-3 text-lg mb-6">
+                <div class="flex justify-between border-b pb-2">
+                    <span class="font-semibold text-gray-600">Score:</span>
+                    <span id="modal-score-current" class="font-bold text-3xl text-green-600"></span>
+                </div>
+                <div class="flex justify-between pt-2">
+                    <span class="font-semibold text-gray-600">Time Used:</span>
+                    <span id="modal-time-current" class="font-bold text-xl text-red-500"></span>
+                </div>
+            </div>
+            
+            <div id="best-score-summary" class="hidden border-t pt-4 mt-4">
+                <p class="text-center text-xl font-extrabold text-purple-700 mb-3">Best Result Across 2 Attempts</p>
+                <div class="flex justify-between pb-2">
+                    <span class="font-semibold text-gray-600">Best Score:</span>
+                    <span id="modal-score-best" class="font-bold text-3xl text-green-700"></span>
+                </div>
+                <div class="flex justify-between pt-2">
+                    <span class="font-semibold text-gray-600">Time on Best Score:</span>
+                    <span id="modal-time-best" class="font-bold text-xl text-red-600"></span>
+                </div>
+            </div>
+
+            <p id="feedback-message" class="text-center text-gray-700 mb-6 italic"></p>
+
+            <div class="flex justify-center space-x-4">
+                <button onclick="closeModal()" class="px-6 py-3 bg-gray-300 text-gray-800 font-semibold rounded-lg hover:bg-gray-400 transition duration-300">
+                    Review Answers
+                </button>
+                <button id="modal-next-action" onclick="resetQuiz(); closeModal();" class="px-6 py-3 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition duration-300">
+                    Start Second Attempt
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK Imports (Required Boilerplate) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+
+        // Set Firebase logging level to Debug
+        setLogLevel('Debug');
+
+        // Global variables for Firebase configuration (provided by Canvas environment)
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        // Initialize Firebase
+        let app, db, auth;
+        try {
+            app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+
+            // Handle authentication
+            (async () => {
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                // console.log("Firebase Auth Initialized. User:", auth.currentUser.uid);
+            })();
+
+        } catch (error) {
+            console.error("Firebase initialization failed:", error);
+            // This is a static quiz, so failure to init Firebase is non-critical.
+        }
+    </script>
+
+    <script>
+        // --- QUIZ DATA ---
+        const questions = [
+            { singular: "cat", plural: "cats" },
+            { singular: "box", plural: "boxes" },
+            { singular: "baby", plural: "babies" },
+            { singular: "man", plural: "men" },
+            { singular: "leaf", plural: "leaves" },
+            { singular: "tooth", plural: "teeth" },
+            { singular: "sheep", plural: "sheep" }, // Irregular/Same
+            { singular: "moose", plural: "moose" }, // Irregular/Same, Q8
+            { singular: "city", plural: "cities" },
+            { singular: "wish", plural: "wishes" },
+            { singular: "foot", plural: "feet" },
+            { singular: "radio", plural: "radios" },
+            { singular: "hero", plural: "heroes" },
+            { singular: "goose", plural: "geese" }, // Irregular plural, Q14
+            { singular: "child", plural: "children" },
+            { singular: "story", plural: "stories" },
+            { singular: "class", plural: "classes" },
+            { singular: "key", plural: "keys" },
+            { singular: "potato", plural: "potatoes" },
+            { singular: "mouse", plural: "mice" },
+            { singular: "dress", plural: "dresses" },
+            { singular: "volcano", plural: ["volcanoes", "volcanos"] }, // Accepts both forms now!
+            { singular: "deer", plural: "deer" }, // Irregular/Same
+            { singular: "photo", plural: "photos" },
+            { singular: "bus", plural: "buses" }
+        ];
+
+        // --- STATE MANAGEMENT ---
+        let startTime;
+        let timerInterval;
+        let isQuizSubmitted = false;
+        const totalQuestions = questions.length;
+        
+        // New state variables for attempt tracking
+        let attemptCount = 0;
+        let bestScore = -1; 
+        let timeOnBestScore = Infinity; // Lower is better
+
+        // --- TIMER FUNCTIONS ---
+        function formatTime(seconds) {
+            const minutes = Math.floor(seconds / 60);
+            const remainingSeconds = seconds % 60;
+            return `${String(minutes).padStart(2, '0')}:${String(remainingSeconds).padStart(2, '0')}`;
+        }
+
+        function startTimer() {
+            startTime = Date.now();
+            timerInterval = setInterval(() => {
+                if (!isQuizSubmitted) {
+                    const elapsedSeconds = Math.floor((Date.now() - startTime) / 1000);
+                    document.getElementById('timer').textContent = formatTime(elapsedSeconds);
+                }
+            }, 1000);
+        }
+
+        function stopTimer() {
+            clearInterval(timerInterval);
+        }
+
+        // --- QUIZ RENDERING ---
+        function renderQuestions() {
+            const container = document.getElementById('questions-container');
+            container.innerHTML = ''; // Clear previous questions
+
+            questions.forEach((q, index) => {
+                // Determine the data-correct attribute value. Use the first one if it's an array.
+                const correctValue = Array.isArray(q.plural) ? q.plural[0] : q.plural;
+
+                const questionElement = document.createElement('div');
+                questionElement.className = 'flex flex-col sm:flex-row items-baseline space-y-2 sm:space-y-0 sm:space-x-2 border-b last:border-b-0 pb-3 pt-3';
+                questionElement.innerHTML = `
+                    <span class="text-gray-700 font-medium w-6 text-right">${index + 1}.</span>
+                    <label for="q${index}" class="text-gray-600">The singular noun "<span class="font-bold text-indigo-600">${q.singular}</span>" has the plural form:</label>
+                    <input type="text" id="q${index}" name="q${index}" 
+                           class="flex-1 border border-gray-300 p-2 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition duration-150 lowercase" 
+                           placeholder="Enter plural form" autocomplete="off" data-correct="${correctValue}">
+                    <span id="result-q${index}" class="text-sm font-semibold opacity-0 transition-opacity duration-500 w-16 sm:w-24 text-right"></span>
+                `;
+                container.appendChild(questionElement);
+            });
+            
+            // Update attempt message
+            updateAttemptMessage();
+        }
+
+        function updateAttemptMessage() {
+            const msgElement = document.getElementById('attempt-message');
+            const submitBtn = document.getElementById('submit-button');
+            const retryBtn = document.getElementById('retry-button');
+
+            if (attemptCount === 0) {
+                msgElement.textContent = `Attempt 1 of 2.`;
+                submitBtn.textContent = 'Submit Quiz & Get Mark (Attempt 1)';
+                submitBtn.disabled = false;
+                submitBtn.classList.replace('bg-gray-400', 'bg-green-600');
+                retryBtn.classList.add('hidden');
+            } else if (attemptCount === 1) {
+                msgElement.textContent = `Attempt 2 of 2. This is your final chance.`;
+                submitBtn.textContent = 'Submit Quiz & Get Mark (Attempt 2)';
+                submitBtn.disabled = false;
+                submitBtn.classList.replace('bg-gray-400', 'bg-green-600');
+            } else if (attemptCount >= 2) {
+                msgElement.textContent = `Quiz completed. Your best score was ${bestScore}/${totalQuestions}.`;
+                submitBtn.textContent = 'Quiz Completed';
+                submitBtn.disabled = true;
+                submitBtn.classList.replace('bg-green-600', 'bg-gray-400');
+                retryBtn.classList.add('hidden'); // Ensure retry button is hidden when finished
+            }
+        }
+
+        // --- QUIZ SUBMISSION & SCORING ---
+        function submitQuiz(event) {
+            event.preventDefault();
+            if (isQuizSubmitted || attemptCount >= 2) return; // Prevent multiple submissions or 3rd attempt
+
+            stopTimer();
+            isQuizSubmitted = true;
+            const endTime = Date.now();
+            const elapsedSeconds = Math.floor((endTime - startTime) / 1000);
+            let score = 0;
+
+            questions.forEach((q, index) => {
+                const input = document.getElementById(`q${index}`);
+                const resultSpan = document.getElementById(`result-q${index}`);
+                const userAnswer = input.value.trim().toLowerCase();
+                
+                let correctPlural;
+                let hintText;
+                let isCorrect;
+
+                if (Array.isArray(q.plural)) {
+                    correctPlural = q.plural.map(p => p.toLowerCase());
+                    isCorrect = correctPlural.includes(userAnswer);
+                    hintText = q.plural.join(' or ');
+                } else {
+                    correctPlural = q.plural.toLowerCase();
+                    isCorrect = userAnswer === correctPlural;
+                    hintText = q.plural;
+                }
+
+                // Update score
+                if (isCorrect) {
+                    score++;
+                    resultSpan.className = 'text-sm font-semibold correct-answer opacity-100 transition-opacity duration-500 w-16 sm:w-24 text-right';
+                    resultSpan.textContent = 'Correct';
+                } else {
+                    resultSpan.className = 'text-sm font-semibold incorrect-answer opacity-100 transition-opacity duration-500 w-16 sm:w-24 text-right';
+                    resultSpan.innerHTML = `Wrong (Ans: <span class="text-indigo-600">${hintText}</span>)`;
+                }
+
+                // Lock input and show result on the form
+                input.disabled = true;
+                input.classList.remove('focus:ring-blue-500', 'focus:border-blue-500');
+                if (isCorrect) {
+                    input.classList.add('bg-green-50');
+                } else {
+                    input.classList.add('bg-red-50');
+                }
+            });
+            
+            // --- UPDATE ATTEMPTS AND BEST SCORE ---
+            
+            // Check if this score is better than the current best score
+            const isNewBestScore = score > bestScore || 
+                                   (score === bestScore && elapsedSeconds < timeOnBestScore);
+
+            if (isNewBestScore) {
+                bestScore = score;
+                timeOnBestScore = elapsedSeconds;
+            }
+
+            attemptCount++;
+
+            // Show results in modal
+            const isFinalAttempt = attemptCount >= 2;
+            showResults(score, elapsedSeconds, isFinalAttempt);
+
+            // Update button visibility on main page
+            document.getElementById('submit-button').classList.add('hidden');
+            if (!isFinalAttempt) {
+                document.getElementById('retry-button').classList.remove('hidden');
+                document.getElementById('retry-button').textContent = 'Start Second Attempt';
+            } else {
+                document.getElementById('retry-button').classList.add('hidden');
+            }
+            updateAttemptMessage();
+        }
+
+        // --- MODAL FUNCTIONS ---
+        function showResults(currentScore, currentSeconds, isFinal) {
+            const timeFormatted = formatTime(currentSeconds);
+            const percentage = ((currentScore / totalQuestions) * 100).toFixed(1);
+            
+            // Current Attempt Score Display
+            document.getElementById('current-attempt-header').textContent = `Result for Attempt ${attemptCount}`;
+            document.getElementById('modal-score-current').textContent = `${currentScore} / ${totalQuestions} (${percentage}%)`;
+            document.getElementById('modal-time-current').textContent = timeFormatted;
+
+            // Feedback Message
+            let feedback;
+            if (isFinal) {
+                document.getElementById('modal-title').textContent = "Final Results!";
+                feedback = `Quiz concluded. Your best result was saved!`;
+            } else {
+                document.getElementById('modal-title').textContent = `Attempt ${attemptCount} Complete!`;
+                feedback = "Review your answers, then start your final attempt.";
+            }
+            document.getElementById('feedback-message').textContent = feedback;
+
+            // Best Score Summary (only for final attempt)
+            const bestScoreSummary = document.getElementById('best-score-summary');
+            const modalNextAction = document.getElementById('modal-next-action');
+
+            if (isFinal) {
+                bestScoreSummary.classList.remove('hidden');
+                document.getElementById('modal-score-best').textContent = `${bestScore} / ${totalQuestions} (${((bestScore / totalQuestions) * 100).toFixed(1)}%)`;
+                document.getElementById('modal-time-best').textContent = formatTime(timeOnBestScore);
+
+                modalNextAction.textContent = 'Quiz Completed';
+                modalNextAction.disabled = true;
+                modalNextAction.classList.replace('bg-blue-600', 'bg-gray-400');
+            } else {
+                bestScoreSummary.classList.add('hidden');
+                modalNextAction.textContent = 'Start Second Attempt';
+                modalNextAction.disabled = false;
+                modalNextAction.classList.replace('bg-gray-400', 'bg-blue-600');
+            }
+            
+            // Show modal
+            const modal = document.getElementById('results-modal');
+            modal.classList.remove('pointer-events-none', 'opacity-0');
+            modal.querySelector('div').classList.remove('scale-95');
+            modal.querySelector('div').classList.add('scale-100');
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('results-modal');
+            modal.classList.add('opacity-0');
+            modal.querySelector('div').classList.remove('scale-100');
+            modal.querySelector('div').classList.add('scale-95');
+            setTimeout(() => {
+                modal.classList.add('pointer-events-none');
+            }, 300); // Wait for transition to finish
+        }
+
+        // --- RESET FUNCTION ---
+        function resetQuiz() {
+            if (attemptCount >= 2) return; // Prevent reset after final attempt
+
+            isQuizSubmitted = false;
+            stopTimer();
+            renderQuestions(); // Re-render to clear user input and styles
+
+            // Reset timer display and start new timer
+            document.getElementById('timer').textContent = '00:00';
+            startTimer();
+
+            // Update button visibility on main page
+            document.getElementById('submit-button').classList.remove('hidden');
+            document.getElementById('retry-button').classList.add('hidden');
+            
+            updateAttemptMessage();
+        }
+
+
+        // --- INITIALIZATION ---
+        // Run when the window loads
+        window.onload = function() {
+            renderQuestions();
+            startTimer();
+            updateAttemptMessage(); // Set initial message
+        };
+
+        // Function for API calls with exponential backoff (for demonstration/boilerplate compliance)
+        async function fetchWithRetry(url, options = {}, maxRetries = 3) {
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    return response;
+                } catch (error) {
+                    if (i === maxRetries - 1) {
+                        console.error('Final attempt failed:', error);
+                        throw error;
+                    }
+                    const delay = Math.pow(2, i) * 1000;
+                    // console.log(`Attempt ${i + 1} failed. Retrying in ${delay}ms...`);
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                }
+            }
+        }
+    </script>
+</body>
+</html>
